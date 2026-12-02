@@ -1,0 +1,12 @@
+# Private working references: do not publish without authorization
+private-sources/
+docs/PEDAGOGICAL_CORPUS.md
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+*.log
+/README_PRIVATE.md
+/.j1b/

@@ -1,0 +1,191 @@
+{
+  "version": "1.0.0",
+  "packs": [
+    {
+      "id": "ENG-CONTACT",
+      "version": "1.0.0",
+      "scenario": "S1",
+      "family": "cooperative",
+      "publication": "engineering-fixture",
+      "sources": [],
+      "objectives": [
+        {
+          "criterion": "state-purpose",
+          "mandatory": true,
+          "purpose": "Explain the reason for the call in the appropriate phase."
+        },
+        {
+          "criterion": "verify-contact",
+          "mandatory": false,
+          "purpose": "Read back all disclosed recruitment contact fields."
+        },
+        {
+          "criterion": "close-professionally",
+          "mandatory": true,
+          "purpose": "Acknowledge the outcome and end the call politely."
+        }
+      ],
+      "company": {
+        "name": "Sample Orchard",
+        "sector": "wholesale",
+        "size": "micro-enterprise",
+        "country": "United Kingdom",
+        "domain": "sample-orchard.example"
+      },
+      "briefing": {
+        "task": "first-contact"
+      },
+      "hidden": {
+        "receptionist": {
+          "name": "Vera Sollin",
+          "responsibility": "Receive the call and follow company disclosure and routing policy."
+        },
+        "manager": {
+          "name": "Emil Tarnell",
+          "responsibility": "Handle placement applications when authorized."
+        },
+        "managerAccess": "not-applicable",
+        "applicationStatus": "not-applicable",
+        "contact": {
+          "email": "recruitment@sample-orchard.example",
+          "phone": "01632 960011",
+          "disclosure": {
+            "name": "on-request",
+            "email": "on-request",
+            "phone": "on-request"
+          },
+          "alternative": null
+        }
+      },
+      "variants": [
+        {
+          "id": "V01",
+          "objectionId": null,
+          "interviewQuestions": []
+        }
+      ],
+      "transitions": [
+        {
+          "event": "verify-contact",
+          "from": "reception",
+          "to": "closed",
+          "when": "always",
+          "observes": [
+            "state-purpose",
+            "verify-contact",
+            "close-professionally"
+          ],
+          "outcome": "verified-contact"
+        }
+      ],
+      "difficulty": {
+        "level": "B2",
+        "maxClarifications": 2
+      },
+      "alternativeOutcomes": [],
+      "closing": {
+        "criterion": "close-professionally",
+        "stopAfterRefusal": true,
+        "maxTurns": 12
+      }
+    },
+    {
+      "id": "ENG-FOLLOWUP",
+      "version": "1.0.0",
+      "scenario": "S2",
+      "family": "under-review",
+      "publication": "engineering-fixture",
+      "sources": [],
+      "objectives": [
+        {
+          "criterion": "state-purpose",
+          "mandatory": true,
+          "purpose": "Explain the reason for the call in the appropriate phase."
+        },
+        {
+          "criterion": "agree-next-step",
+          "mandatory": false,
+          "purpose": "Confirm a further contact if offered."
+        },
+        {
+          "criterion": "close-professionally",
+          "mandatory": true,
+          "purpose": "Acknowledge the outcome and end the call politely."
+        }
+      ],
+      "company": {
+        "name": "Sample Brook",
+        "sector": "business-services",
+        "size": "micro-enterprise",
+        "country": "United Kingdom",
+        "domain": "sample-brook.example"
+      },
+      "briefing": {
+        "task": "application-follow-up"
+      },
+      "hidden": {
+        "receptionist": {
+          "name": "Lea Harlon",
+          "responsibility": "Receive the call and follow company disclosure and routing policy."
+        },
+        "manager": {
+          "name": "Ari Talven",
+          "responsibility": "Handle placement applications when authorized."
+        },
+        "managerAccess": "available",
+        "applicationStatus": "under-review",
+        "contact": {
+          "email": "recruitment@sample-brook.example",
+          "phone": "01632 960012",
+          "disclosure": {
+            "name": "withheld",
+            "email": "withheld",
+            "phone": "withheld"
+          },
+          "alternative": null
+        }
+      },
+      "variants": [
+        {
+          "id": "V01",
+          "objectionId": null,
+          "interviewQuestions": []
+        }
+      ],
+      "transitions": [
+        {
+          "event": "transfer",
+          "from": "reception",
+          "to": "manager",
+          "when": "always",
+          "observes": [
+            "state-purpose"
+          ]
+        },
+        {
+          "event": "agree-next-step",
+          "from": "manager",
+          "to": "closed",
+          "when": "always",
+          "observes": [
+            "agree-next-step",
+            "close-professionally"
+          ],
+          "outcome": "next-step-agreed"
+        }
+      ],
+      "difficulty": {
+        "level": "B2",
+        "maxClarifications": 2
+      },
+      "alternativeOutcomes": [
+        "next-step-agreed"
+      ],
+      "closing": {
+        "criterion": "close-professionally",
+        "stopAfterRefusal": true,
+        "maxTurns": 12
+      }
+    }
+  ]
+}

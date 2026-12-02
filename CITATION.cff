@@ -1,0 +1,7 @@
+﻿cff-version: 1.2.0
+message: "Draft citation. Confirm authorship before public distribution."
+title: "CI Interview Coach"
+type: software
+authors:
+  - name: "CI Interview Coach project"
+version: "0.0.0"

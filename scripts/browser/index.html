@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CI Interview Coach — Private practice</title>
+  <link rel="stylesheet" href="/mvp.css">
+  <script type="module" src="/mvp.js"></script>
+</head>
+<body>
+<main>
+  <header><p>Private practice</p><h1>CI Interview Coach</h1></header>
+  <section id="setup">
+    <h2>Choose a scenario</h2>
+    <details class="device-checks">
+      <summary>Check microphone and speaker</summary>
+      <div class="controls">
+        <button id="check-microphone" type="button">Check microphone</button>
+        <button id="check-speaker" type="button">Play test message</button>
+      </div>
+      <p id="mic-check-status" role="status"></p>
+      <p id="speaker-check-status" role="status"></p>
+    </details>
+    <form id="setup-form">
+      <select id="scenario" hidden aria-label="Scenario"><option value="S1">First contact</option><option value="S2">Application follow-up</option></select>
+      <div class="scenario-cards" role="group" aria-label="Choose a scenario">
+        <button type="button" class="scenario-card" data-scenario="S1" aria-pressed="true"><strong>First contact</strong><span>Find out who handles internship applications and how to reach them.</span></button>
+        <button type="button" class="scenario-card" data-scenario="S2" aria-pressed="false"><strong>Application follow-up</strong><span>Follow up on an application and prepare for a possible transfer.</span></button>
+      </div>
+      <label>Practice case <select id="ordinal"></select></label>
+      <label>Replay seed <input id="seed" maxlength="256" placeholder="practice"></label>
+      <button>Show briefing</button>
+    </form>
+  </section>
+  <section id="briefing" hidden>
+    <h2 id="company"></h2>
+    <p id="instruction"></p>
+    <button id="begin">Start call</button>
+  </section>
+  <section id="call" hidden>
+    <h2 id="role"></h2>
+    <ol id="dialogue" aria-label="Conversation" aria-live="polite"></ol>
+    <form id="turn-form">
+      <label>Your message in English <textarea id="message" maxlength="3000" rows="3" required></textarea></label>
+      <button>Send message</button>
+    </form>
+    <p id="input-status" role="status"></p>
+    <div class="controls">
+      <button id="talk" disabled>Hold to talk</button>
+      <button id="play" disabled>Play latest reply</button>
+      <button id="stop-audio">Stop playback</button>
+    </div>
+    <p id="output-status" role="status"></p>
+    <p class="note">Review any transcript before sending. Playback uses a local English voice when available.</p>
+    <aside id="confirmation" hidden aria-label="Technical confirmation">
+      <p id="confirmation-text"></p>
+      <button id="confirm">Confirm</button>
+      <button id="decline">Ask for clarification</button>
+    </aside>
+    <button id="end">Hang up</button>
+  </section>
+  <section id="review" hidden>
+    <h2>Reflection</h2>
+    <form id="reflect-form">
+      <label>What would you keep or change? <textarea id="note" maxlength="3000" rows="3"></textarea></label>
+      <button>Show observations</button>
+    </form>
+    <div id="summary" aria-live="polite" hidden></div>
+  </section>
+  <button id="restart" hidden>Restart session</button>
+  <p id="error" role="alert"></p>
+</main>
+</body>
+</html>
