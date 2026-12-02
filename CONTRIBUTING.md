@@ -22,4 +22,4 @@ Use Node 22.23.5 and npm 10.9.9. On the qualified Windows host, use the SHA-256-
 
 ## Release policy
 
-Require separate approval, a clean reproducible build from the reviewed lockfile, release artifact and private-data checks, licence/notice verification, security and accessibility evidence, and review of citation metadata and changelog. CI verifies pushes, pull requests and manual runs. Deployment is disabled. Publication requires independent review at J12.
+Require separate approval, a clean reproducible build from the reviewed lockfile, release artifact and private-data checks, licence/notice verification, security and accessibility evidence, and review of citation metadata and changelog. CI verifies pushes, pull requests and manual runs. The separate Pages workflow is manually dispatched from main and deploys only the audited static site. Publication requires independent review at J12.
