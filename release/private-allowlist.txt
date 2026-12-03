@@ -1,3 +1,4 @@
+.github/dependabot.yml
 .github/workflows/ci.yml
 .github/workflows/pages.yml
 .gitignore
