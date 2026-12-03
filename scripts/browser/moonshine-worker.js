@@ -84,4 +84,3 @@ self.onmessage = async ({ data }) => {
     self.postMessage({ id, error: 'Local WASM recognition could not complete.' });
   }
 };
-
