@@ -6,9 +6,11 @@ import { loadTeacherCorpus } from '../src/domain/corpus/validate.js';
 import { ProviderRegistry } from '../src/providers/registry.js';
 import { TextSimulator } from '../src/session/text-simulator.js';
 
-type Asset = { type: string; body: string };
-type Session = { simulator: TextSimulator; touched: number };
+type Asset = { type: string; body: string | Buffer };
+type Synthesizer = (text: string, signal: AbortSignal) => Promise<Buffer>;
+type Session = { simulator: TextSimulator; touched: number; reply?: string; playback?: AbortController };
 const idleMs = 20 * 60_000;
+const speakerCheck = 'This is your speaker check.';
 
 class ClientError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -43,6 +45,7 @@ function text(value: unknown, length: number, allowEmpty = false): string {
 }
 
 function stop(session: Session) {
+  session.playback?.abort();
   const state = session.simulator.snapshot().state;
   if (state !== 'ABORTED' && state !== 'COMPLETED') session.simulator.cancel();
 }
@@ -55,11 +58,15 @@ function freezeResource<T>(value: T): T {
   return value;
 }
 
-export function createPrivateMvp(corpusInput: unknown, packsInput: unknown, assets: ReadonlyMap<string, Asset>) {
+export function createPrivateMvp(
+  corpusInput: unknown, packsInput: unknown, assets: ReadonlyMap<string, Asset>, synthesize?: Synthesizer,
+) {
   const corpus = loadTeacherCorpus(corpusInput);
   const casePacks = loadPrivateCasePacks(packsInput, corpus);
   const dataset = { source: 'private' as const, casePacks: freezeResource(casePacks), corpus: freezeResource(corpus) };
   const registry = new ProviderRegistry();
+  const voicePolicy = assets.has('/voice/worker.js') ? " 'wasm-unsafe-eval'" : '';
+  const workerPolicy = voicePolicy ? "; worker-src 'self'" : '';
   const sessions = new Map<string, Session>();
   const server = createServer((request, response) => {
     void handle(request, response).catch((error: unknown) => {
@@ -93,7 +100,7 @@ export function createPrivateMvp(corpusInput: unknown, packsInput: unknown, asse
     response.setHeader('Referrer-Policy', 'no-referrer');
     response.setHeader('Permissions-Policy', 'microphone=(self), on-device-speech-recognition=(self)');
     response.setHeader('Content-Security-Policy',
-      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+      `default-src 'none'; script-src 'self'${voicePolicy}; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${workerPolicy}`);
     const address = server.address();
     const host = address && typeof address !== 'string' ? `127.0.0.1:${address.port}` : '';
     if (!host || request.headers.host !== host) throw new ClientError(403, 'Use the exact local URL.');
@@ -107,7 +114,8 @@ export function createPrivateMvp(corpusInput: unknown, packsInput: unknown, asse
     if (request.method !== 'POST' || request.headers.origin !== `http://${host}`) {
       throw new ClientError(403, 'Only same-origin requests are accepted.');
     }
-    if (!['/api/start', '/api/begin', '/api/turn', '/api/resolve', '/api/end', '/api/reflect', '/api/discard'].includes(path)) {
+    if (!(path === '/api/speak' && synthesize) &&
+      !['/api/start', '/api/begin', '/api/turn', '/api/resolve', '/api/end', '/api/reflect', '/api/discard'].includes(path)) {
       throw new ClientError(404, 'Not found.');
     }
     const body = await bodyOf(request);
@@ -129,15 +137,47 @@ export function createPrivateMvp(corpusInput: unknown, packsInput: unknown, asse
     }
     const key = request.headers['x-session'];
     const session = typeof key === 'string' ? sessions.get(key) : undefined;
+    if (path === '/api/speak' && synthesize) {
+      const utterance = text(body.text, 1000);
+      if (utterance.includes('\0') || (utterance !== speakerCheck && utterance !== session?.reply)) {
+        throw new ClientError(403, 'Only the current local reply can be played.');
+      }
+      const playback = new AbortController();
+      const cancel = () => playback.abort();
+      session?.playback?.abort();
+      if (session) session.playback = playback;
+      response.once('close', cancel);
+      try {
+        const wav = await synthesize(utterance, playback.signal);
+        playback.signal.throwIfAborted();
+        if (!response.destroyed) {
+          response.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length }).end(wav);
+        }
+      } catch {
+        if (!response.destroyed) throw new ClientError(503, 'Local synthesis could not complete.');
+      } finally {
+        response.off('close', cancel);
+        if (session?.playback === playback) delete session.playback;
+      }
+      return;
+    }
     if (!session || typeof key !== 'string') throw new ClientError(404, 'Local session expired or was closed.');
     session.touched = Date.now();
     const { simulator } = session;
     switch (path) {
-      case '/api/begin':
+      case '/api/begin': {
+        if (simulator.snapshot().state !== 'BRIEFING') throw new ClientError(409, 'The call has already started.');
         simulator.begin();
-        json(response, 200, { snapshot: simulator.snapshot() });
+        const reply = { role: 'receptionist', text: 'Hello, reception speaking. How can I help you?' };
+        session.reply = reply.text;
+        json(response, 200, {
+          snapshot: simulator.snapshot(),
+          reply,
+        });
         return;
+      }
       case '/api/turn':
+        session.playback?.abort();
         json(response, 200, { reading: await simulator.submit(text(body.text, 3000)) });
         return;
       case '/api/resolve': {
@@ -146,10 +186,13 @@ export function createPrivateMvp(corpusInput: unknown, packsInput: unknown, asse
           throw new ClientError(400, 'Invalid confirmation.');
         }
         const reply = await simulator.resolve(text(body.turnId, 80), choice);
+        session.playback?.abort();
+        if (reply) session.reply = reply.text;
         json(response, 200, { reply, snapshot: simulator.snapshot() });
         return;
       }
       case '/api/end':
+        session.playback?.abort();
         simulator.finishCall();
         json(response, 200, { snapshot: simulator.snapshot() });
         return;

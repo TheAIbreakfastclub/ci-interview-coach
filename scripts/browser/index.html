@@ -16,6 +16,7 @@
       <summary>Check microphone and speaker</summary>
       <div class="controls">
         <button id="check-microphone" type="button">Check microphone</button>
+        <button id="enable-moonshine" hidden type="button">Enable experimental local recognition (47 MB)</button>
         <button id="check-speaker" type="button">Play test message</button>
       </div>
       <p id="mic-check-status" role="status"></p>
@@ -66,6 +67,16 @@
       <button>Show observations</button>
     </form>
     <div id="summary" aria-live="polite" hidden></div>
+    <section id="remediation" hidden aria-labelledby="remediation-title">
+      <h3 id="remediation-title">Try this exchange again</h3>
+      <blockquote id="practice-prompt"></blockquote>
+      <p id="practice-tip"></p>
+      <form id="practice-form">
+        <label>Your revised reply in English <textarea id="practice-reply" maxlength="3000" rows="3" required></textarea></label>
+        <button>Compare attempts</button>
+      </form>
+      <div id="practice-comparison" aria-live="polite" hidden></div>
+    </section>
   </section>
   <button id="restart" hidden>Restart session</button>
   <p id="error" role="alert"></p>

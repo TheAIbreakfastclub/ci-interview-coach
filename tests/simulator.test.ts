@@ -181,6 +181,17 @@ test('completes real text-provider routes across all authored variants and their
         assert.ok(summary.confirmed.every(item => item.turnId.startsWith(snapshot.sessionId + ':t')));
         assert.ok(!JSON.stringify(summary).includes(variant.objectionId ?? 'no selected objection'));
         assert.equal(summary.reflectionCompleted, true);
+        assert.equal(summary.objectiveOutcomes.filter(item => item.status === 'achieved').length, summary.achieved.length);
+        assert.ok(summary.objectiveOutcomes.every(item => !item.evidenceId ||
+          item.evidenceId.startsWith(snapshot.sessionId + ':e')));
+        assert.equal(Boolean(summary.exercise),
+          summary.objectionsPresented + summary.interviewQuestionsPresented > 0);
+        if (summary.exercise) {
+          assert.ok(summary.exercise.prompt.trim());
+          assert.ok(summary.exercise.evidenceId.startsWith(snapshot.sessionId + ':e'));
+          assert.ok(!summary.exercise.priorAttempt ||
+            summary.exercise.priorAttempt.evidenceId.startsWith(snapshot.sessionId + ':e'));
+        }
         routes++;
         objections += summary.objectionsPresented;
         questions += summary.interviewQuestionsPresented;

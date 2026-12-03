@@ -47,10 +47,13 @@ release/private-allowlist.txt
 resources/public-corpus.json
 scripts/browser-mvp.ts
 scripts/browser/index.html
+scripts/browser/ljspeech.ts
+scripts/browser/moonshine-worker.js
 scripts/browser/mvp.css
 scripts/check-boundaries.mjs
 scripts/check-release.mjs
 scripts/private-server.ts
+scripts/windows-tts.ts
 scripts/run-tests.mjs
 scripts/simulator.ts
 scripts/start-simulator.mjs

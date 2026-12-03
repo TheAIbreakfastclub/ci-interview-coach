@@ -128,8 +128,24 @@ export class TextSimulator {
     if (!['CLOSING', 'COMPLETED', 'ABORTED'].includes(state)) throw new Error('Finish the call first');
     const { events } = this.#current().evidence();
     const final = events.find(event => event.kind === 'objectives-finalized');
+    const practiceEvent = [...events].reverse().find(event =>
+      event.kind === 'objection-presented' || event.kind === 'interview-question-presented');
+    const presented = practiceEvent && events.find(event => event.id === practiceEvent.responseId);
+    const attempt = presented && events.find(event =>
+      event.sequence > presented.sequence && event.kind === 'student-utterance');
+    const exercise = presented?.kind === 'interlocutor-response' &&
+      (practiceEvent?.kind === 'objection-presented' || practiceEvent?.kind === 'interview-question-presented')
+      ? {
+          kind: practiceEvent.kind,
+          evidenceId: presented.id,
+          prompt: presented.response.text,
+          priorAttempt: attempt?.kind === 'student-utterance' ? { text: attempt.text, evidenceId: attempt.id } : null,
+        }
+      : null;
     return {
       state,
+      objectiveOutcomes: final?.outcomes ?? [],
+      exercise,
       studentTurns: events.filter(event => event.kind === 'student-utterance').length,
       replies: events.filter(event => event.kind === 'interlocutor-response').length,
       objectionsPresented: events.filter(event => event.kind === 'objection-presented').length,

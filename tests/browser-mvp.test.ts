@@ -1,9 +1,49 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { createPrivateMvp } from '../scripts/private-server.js';
 import { LocalSpeech } from '../src/ui/local-speech.js';
+import { createLjspeech } from '../scripts/browser/ljspeech.js';
+
+test('local LJSpeech adapter uses each reply and discards cancelled playback', async () => {
+  const inputs: bigint[][] = [];
+  const synthesize = createLjspeech({
+    audio: { sample_rate: 22050 },
+    inference: { noise_scale: 0.667, length_scale: 1, noise_w: 0.333 },
+    phoneme_id_map: { '^': [1], '$': [2], '_': [0], h: [3], i: [4] },
+  }, async text => text, async ids => {
+    inputs.push([...ids]);
+    return Float32Array.of(0.25);
+  });
+  const signal = new AbortController().signal;
+  assert.equal((await synthesize('hi', signal)).sampleRate, 22050);
+  await synthesize('ih', signal);
+  assert.deepEqual(inputs, [[1n, 3n, 0n, 4n, 0n, 2n], [1n, 4n, 0n, 3n, 0n, 2n]]);
+  await assert.rejects(synthesize('x', signal), /Unsupported LJSpeech phoneme/);
+
+  const states: string[] = [];
+  let playbackSignal: AbortSignal | undefined;
+  const speech = new LocalSpeech({
+    secure: true, microphoneApi: false,
+    localPlayback: async (text, active, onPlaying) => {
+      playbackSignal = active;
+      await synthesize(text, active);
+      onPlaying();
+    },
+  });
+  assert.equal(speech.canPlay, true);
+  assert.equal(speech.speak('hi', 'receptionist', state => states.push(state)), true);
+  await Promise.resolve();
+  speech.cancelOutput();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(playbackSignal?.aborted, true);
+  assert.equal(states.length, 0);
+  speech.speak('ih', 'manager', state => states.push(state));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(states, ['playing', 'ended']);
+  assert.equal(speech.playbackActive, false);
+});
 import type { LocalRecognition } from '../src/ui/local-speech.js';
 
 const corpusPath = 'private-sources/corpus.v1.json';
@@ -18,7 +58,7 @@ test('loopback browser API completes S1 and S2 via text and isolates sessions', 
   const page = readFileSync('scripts/browser/index.html', 'utf8');
   const server = createPrivateMvp(local(corpusPath), local(casesPath), new Map([
     ['/', { type: 'text/html; charset=utf-8', body: page }],
-  ]));
+  ]), async text => Buffer.from(text));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -58,7 +98,17 @@ test('loopback browser API completes S1 and S2 via text and isolates sessions', 
     assert.notEqual(a, b);
     assert.doesNotMatch(JSON.stringify(first.snapshot), /960001|tobin|objectionId|variant/i);
     assert.equal((await request('begin', {})).status, 404);
-    await post('begin', {}, a);
+    const opening = await post('begin', {}, a);
+    assert.deepEqual(opening.reply, { role: 'receptionist', text: 'Hello, reception speaking. How can I help you?' });
+    const greeting = { text: 'Hello, reception speaking. How can I help you?' };
+    assert.equal((await request('speak', greeting, b)).status, 403);
+    assert.equal((await request('speak', greeting, a, 'https://other.invalid')).status, 403);
+    assert.equal((await request('speak', { text: 'x'.repeat(1001) }, a)).status, 400);
+    const playback = await request('speak', greeting, a);
+    assert.equal(playback.headers.get('content-type'), 'audio/wav');
+    assert.equal(playback.headers.get('cache-control'), 'no-store');
+    assert.equal(await playback.text(), greeting.text);
+    assert.equal((await request('begin', {}, a)).status, 409);
     await post('begin', {}, b);
 
     await turn(a, 'I am calling about a work placement.');
@@ -76,7 +126,10 @@ test('loopback browser API completes S1 and S2 via text and isolates sessions', 
 
     await turn(b, 'I am calling about my placement application.');
     assert.equal((await turn(b, 'Could I speak to the manager?')).snapshot.role, 'manager');
-    assert.equal((await turn(b, 'Have you received my application?')).reply.role, 'manager');
+    const manager = (await turn(b, 'Have you received my application?')).reply;
+    assert.equal(manager.role, 'manager');
+    assert.equal(await (await request('speak', { text: manager.text }, b)).text(), manager.text);
+    assert.equal((await request('speak', greeting, b)).status, 403);
     await turn(b, 'What should I do next?');
     assert.equal((await turn(b, 'I will resend my application.')).snapshot.state, 'CLOSING');
     const s2 = await post('reflect', { note: '' }, b);
@@ -140,6 +193,7 @@ test('push-to-talk stops capture and rejects stale transcripts and native permis
   speech.release();
   assert.equal(active.stopped, true);
   active.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'Synthetic English.' } }] });
+  active.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'Synthetic English.' } }] });
   speech.cancelInput();
   assert.equal(active.aborted, true);
   active.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'Stale.' } }] });
@@ -149,10 +203,35 @@ test('push-to-talk stops capture and rejects stale transcripts and native permis
   assert.equal(status.at(-1), 'permission-denied');
 });
 
+test('local capture timeout aborts the recognizer and ignores late transcripts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const speech = new LocalSpeech({
+    secure: true, microphoneApi: true, recognition: FakeRecognition,
+    captureTimeoutMs: 100, finalizeTimeoutMs: 10,
+  });
+  const received: string[] = [];
+  const statuses: string[] = [];
+  await speech.start(text => received.push(text), state => statuses.push(state));
+  const held = FakeRecognition.last;
+  t.mock.timers.tick(100);
+  assert.equal(held.aborted, true);
+  assert.deepEqual(statuses, ['listening', 'timeout']);
+  held.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'Late.' } }] });
+
+  await speech.start(text => received.push(text), state => statuses.push(state));
+  const released = FakeRecognition.last;
+  speech.release();
+  t.mock.timers.tick(10);
+  assert.equal(released.stopped, true);
+  assert.equal(released.aborted, true);
+  assert.equal(statuses.at(-1), 'timeout');
+  assert.deepEqual(received, []);
+});
+
 test('playback selects only local English voices and can cancel the playback queue', () => {
   class FakeUtterance { voice: SpeechSynthesisVoice | null = null; lang = ''; }
   let cancelled = 0;
-  let spoken: SpeechSynthesisVoice | null | undefined;
+  let spoken: SpeechSynthesisUtterance | undefined;
   const localEnglish = { name: 'Local English', localService: true, lang: 'en-GB' } as SpeechSynthesisVoice;
   const synthesis = {
     getVoices: () => [
@@ -160,16 +239,25 @@ test('playback selects only local English voices and can cancel the playback que
       { name: 'Local French', localService: true, lang: 'fr-FR' } as SpeechSynthesisVoice,
       localEnglish,
     ],
-    speak: (item: SpeechSynthesisUtterance) => { spoken = item.voice; },
+    speak: (item: SpeechSynthesisUtterance) => { spoken = item; },
     cancel: () => { cancelled++; },
   };
   const speech = new LocalSpeech({
     secure: true, microphoneApi: false, synthesizer: synthesis,
     utterance: FakeUtterance as unknown as typeof SpeechSynthesisUtterance,
   });
-  assert.equal(speech.speak('Synthetic reply', 'manager'), true);
-  assert.equal(spoken, localEnglish);
+  const events: string[] = [];
+  assert.equal(speech.speak('Synthetic reply', 'manager', state => events.push(state)), true);
+  assert.ok(spoken);
+  assert.equal(spoken.voice, localEnglish);
+  assert.equal(speech.playbackActive, true);
+  const started = spoken.onstart;
+  const ended = spoken.onend;
+  started?.call(spoken, {} as SpeechSynthesisEvent);
   speech.cancelOutput();
+  ended?.call(spoken, {} as SpeechSynthesisEvent);
+  assert.equal(speech.playbackActive, false);
+  assert.deepEqual(events, ['playing']);
   assert.ok(cancelled >= 2);
   assert.equal(new LocalSpeech({ secure: true, microphoneApi: false }).speak('No voice', 'manager'), false);
 });

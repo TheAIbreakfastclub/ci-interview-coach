@@ -7,7 +7,7 @@ function publicCorpusBoundary(): Plugin {
 
   function isPrivatePath(id: string): boolean {
     const path = id.replaceAll('\\', '/').split(/[?#]/, 1)[0] ?? '';
-    return /(?:^|\/)(?:scripts\/browser(?:\/|[-.]|$)|scripts\/private-server\.|src\/ui\/private-mvp\.)/i.test(path) ||
+    return /(?:^|\/)(?:scripts\/browser(?:\/|[-.]|$)|scripts\/(?:private-server|windows-tts)\.|src\/ui\/private-mvp\.)/i.test(path) ||
       /(?:^|\/)(?:private-sources|docs|\.j1b)(?:\/|$)|(?:^|\/)(?:README_PRIVATE|SPECIFICATIONS|J0_KICKOFF)\.md$/i.test(path);
   }
 
